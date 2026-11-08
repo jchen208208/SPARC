@@ -9,7 +9,7 @@ Adafruit_VL53L0X lox = Adafruit_VL53L0X();
 #include <FastLED.h>
 
 // defines which variables we use
-#define BOARD 0  // 2 = PCB v2, 1 = PCB v1, 0 = perfboard
+#define BOARD 2  // 2 = PCB v2, 1 = PCB v1, 0 = perfboard
 
 // preprocessor directive
 #if BOARD == 2
@@ -732,6 +732,7 @@ void setup() {
                      I2C_SDA, I2C_SCL);
 
   pinMode(ledPause, OUTPUT);
+  digitalWrite(ledPause, HIGH);
 
   Serial.println("setup done - advertising as SPARC");
 }
@@ -742,7 +743,7 @@ void loop() {
     Serial.print("BLE connected: ");
     Serial.println(peerAddr);
   } else if (!bleConnected && wasConnected) {
-    digitalWrite(ledPause, LOW);
+    //digitalWrite(ledPause, LOW);
     anim = ANIM_NONE;
     stripOff();
     flashPin = -1;
@@ -906,7 +907,7 @@ void loop() {
       } else {
         doPlayPause();
         startAnim(ANIM_PULSE);
-        flashLed(ledPause);
+        //flashLed(ledPause);
         playPauseFired = true;
       }
     }
