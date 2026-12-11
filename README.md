@@ -70,8 +70,9 @@ A BLE device stops advertising while it's connected. To pair SPARC with somethin
 - `sketch_esp_hid_v1/` is the earlier HID firmware. It split the zone in two, with tracks close to the sensor and volume farther out.
 - `pcb/` holds the PCB v2 design files, and `pcb/v1/` the first revision.
 - `enclosure/` holds the case STLs.
-- `Main.py`, `ui.py`, `core.py` and `sketch_esp/` are the old desktop app and its firmware. They're no longer used (see below).
-- `Wired_version/`, `Uno_version/` and `sketch_nano/` are earlier hardware builds, kept for reference.
+- `legacy/` holds the outdated versions, kept for reference:
+  - `Main.py`, `ui.py`, `core.py` and `sketch_esp/` are the old desktop app and its firmware. They're no longer used (see below).
+  - `Wired_version/`, `Uno_version/` and `sketch_nano/` are earlier hardware builds.
 
 ## History
 
