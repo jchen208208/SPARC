@@ -57,7 +57,7 @@ PCB v1 can't be flashed this way. Its buttons are miswired, so you need a jumper
 - `sketch_esp_hid_v2/`: current firmware
 - `sketch_esp_hid_v1/`: first HID firmware, which split the zone into a near half for tracks and a far half for volume
 - `pcb/`, `enclosure/`: board designs and case
-- `legacy/`: everything from before the HID rewrite, kept for reference (the Python desktop app and its ESP32 firmware, plus the wired, Uno and Nano builds)
+- `retired/`: everything from before the HID rewrite, kept for reference (the Python desktop app and its ESP32 firmware, plus the wired, Uno and Nano builds)
 
 ## History, and what went wrong along the way
 
