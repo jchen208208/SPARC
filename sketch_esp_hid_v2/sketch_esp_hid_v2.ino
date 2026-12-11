@@ -1,4 +1,4 @@
-// SPARC as a BLE HID media remote - no Spotify API, no companion app.
+// sparc as a ble media remote, no spotify api or app needed
 #include <NimBLEDevice.h>
 #include <NimBLEHIDDevice.h>
 
@@ -16,82 +16,79 @@ Adafruit_VL53L0X lox = Adafruit_VL53L0X();
   #define LED_PIN 15
   #define I2C_SDA 16
   #define I2C_SCL 17
-  const int ledPause = 27; // status LED
-  #define BATTERY_PIN 0   // TODO: confirm against PCB v2 schematic
+  const int ledPause = 27;  // status led
+  #define BATT_PIN 0  // TODO: check v2 schematic
 #elif BOARD == 1
   #define LED_PIN 15
   #define I2C_SDA 17
   #define I2C_SCL 16
   const int ledPause = 27;
-  #define BATTERY_PIN 0   // TODO: confirm against PCB v1 schematic
+  #define BATT_PIN 0  // TODO: check v1 schematic
 #else
   #define LED_PIN 18
   #define I2C_SDA 21
   #define I2C_SCL 22
   const int ledPause = 4;
-  #define BATTERY_PIN 36   // perfboard - wire divider output here
+  #define BATT_PIN 36  // perfboard, divider goes here
 #endif
 
 #define NUMPIXELS 8
 
 CRGB leds[NUMPIXELS];
 
-// Consumer Control plus a wheel-only mouse - deliberately NO keyboard usage page.
-// iOS hides the on-screen keyboard system-wide for anything that declares itself
-// a keyboard, which would stop the user typing in every app while SPARC is
-// connected. The mouse exists only for scroll mode (Reels/Shorts): HID has no
-// "swipe" usage, so a wheel is the closest thing a peripheral can send.
-static const uint8_t REPORT_ID = 1;
-static const uint8_t MOUSE_REPORT_ID = 2;
+// media keys + a scroll-only mouse. NO keyboard, iOS hides the on-screen keyboard if one's connected
+// mouse is just for scroll mode (reels/shorts)
+static const uint8_t MEDIA_ID = 1;
+static const uint8_t MOUSE_ID = 2;
 static uint8_t reportMap[] = {
-  0x05, 0x0C,        // Usage Page (Consumer)
-  0x09, 0x01,        // Usage (Consumer Control)
-  0xA1, 0x01,        // Collection (Application)
-  0x85, REPORT_ID,   //   Report ID (1)
-  0x15, 0x00,        //   Logical Minimum (0)
-  0x25, 0x01,        //   Logical Maximum (1)
-  0x75, 0x01,        //   Report Size (1)
-  0x95, 0x07,        //   Report Count (7)
-  0x09, 0xB5,        //   Scan Next Track      -> bit 0
-  0x09, 0xB6,        //   Scan Previous Track  -> bit 1
-  0x09, 0xB7,        //   Stop                 -> bit 2
-  0x09, 0xCD,        //   Play/Pause           -> bit 3
-  0x09, 0xE2,        //   Mute                 -> bit 4
-  0x09, 0xE9,        //   Volume Increment     -> bit 5
-  0x09, 0xEA,        //   Volume Decrement     -> bit 6
-  0x81, 0x02,        //   Input (Data, Variable, Absolute)
-  0x95, 0x01,        //   Report Count (1)
-  0x81, 0x03,        //   Input (Constant) - pad to a whole byte
-  0xC0,              // End Collection
+  0x05, 0x0C,  // usage page (consumer)
+  0x09, 0x01,  // consumer control
+  0xA1, 0x01,  // collection (application)
+  0x85, MEDIA_ID,  // report id 1
+  0x15, 0x00,  // logical min 0
+  0x25, 0x01,  // logical max 1
+  0x75, 0x01,  // report size 1
+  0x95, 0x07,  // report count 7
+  0x09, 0xB5,  // next, bit 0
+  0x09, 0xB6,  // prev, bit 1
+  0x09, 0xB7,  // stop, bit 2
+  0x09, 0xCD,  // play/pause, bit 3
+  0x09, 0xE2,  // mute, bit 4
+  0x09, 0xE9,  // vol up, bit 5
+  0x09, 0xEA,  // vol down, bit 6
+  0x81, 0x02,  // input (data, var, abs)
+  0x95, 0x01,  // report count 1
+  0x81, 0x03,  // padding to 8 bits
+  0xC0,  // end collection
 
-  0x05, 0x01,        // Usage Page (Generic Desktop)
-  0x09, 0x02,        // Usage (Mouse)
-  0xA1, 0x01,        // Collection (Application)
-  0x85, MOUSE_REPORT_ID, //   Report ID (2)
-  0x09, 0x01,        //   Usage (Pointer)
-  0xA1, 0x00,        //   Collection (Physical)
-  0x05, 0x09,        //     Usage Page (Button)
-  0x19, 0x01,        //     Usage Minimum (1)
-  0x29, 0x03,        //     Usage Maximum (3)
-  0x15, 0x00,        //     Logical Minimum (0)
-  0x25, 0x01,        //     Logical Maximum (1)
-  0x75, 0x01,        //     Report Size (1)
-  0x95, 0x03,        //     Report Count (3)
-  0x81, 0x02,        //     Input (Data, Variable, Absolute) - buttons
-  0x95, 0x01,        //     Report Count (1)
-  0x75, 0x05,        //     Report Size (5)
-  0x81, 0x03,        //     Input (Constant) - pad to a whole byte
-  0x05, 0x01,        //     Usage Page (Generic Desktop)
-  0x09, 0x30,        //     Usage (X)
-  0x09, 0x31,        //     Usage (Y)
-  0x09, 0x38,        //     Usage (Wheel)
-  0x15, 0x81,        //     Logical Minimum (-127)
-  0x25, 0x7F,        //     Logical Maximum (127)
-  0x75, 0x08,        //     Report Size (8)
-  0x95, 0x03,        //     Report Count (3)
-  0x81, 0x06,        //     Input (Data, Variable, Relative)
-  0xC0,              //   End Collection
-  0xC0               // End Collection
+  0x05, 0x01,  // usage page (generic desktop)
+  0x09, 0x02,  // mouse
+  0xA1, 0x01,  // collection (application)
+  0x85, MOUSE_ID,  // report id 2
+  0x09, 0x01,  // pointer
+  0xA1, 0x00,  // collection (physical)
+  0x05, 0x09,  // usage page (button)
+  0x19, 0x01,  // usage min 1
+  0x29, 0x03,  // usage max 3
+  0x15, 0x00,  // logical min 0
+  0x25, 0x01,  // logical max 1
+  0x75, 0x01,  // report size 1
+  0x95, 0x03,  // report count 3
+  0x81, 0x02,  // input, buttons
+  0x95, 0x01,  // report count 1
+  0x75, 0x05,  // report size 5
+  0x81, 0x03,  // padding to 8 bits
+  0x05, 0x01,  // usage page (generic desktop)
+  0x09, 0x30,  // x
+  0x09, 0x31,  // y
+  0x09, 0x38,  // wheel
+  0x15, 0x81,  // logical min -127
+  0x25, 0x7F,  // logical max 127
+  0x75, 0x08,  // report size 8
+  0x95, 0x03,  // report count 3
+  0x81, 0x06,  // input (data, var, relative)
+  0xC0,  // end collection
+  0xC0  // end collection
 };
 
 const uint8_t KEY_NEXT       = 1 << 0;
@@ -100,38 +97,31 @@ const uint8_t KEY_PLAY_PAUSE = 1 << 3;
 const uint8_t KEY_VOL_UP     = 1 << 5;
 const uint8_t KEY_VOL_DOWN   = 1 << 6;
 
-// A zero-length press is ignored by some hosts, so hold the bit briefly.
+// some hosts ignore a 0ms press
 const unsigned long KEY_HOLD_MS = 15;
 
-// Scroll mode: skip/previous send a mouse-wheel burst instead of the media keys, so
-// they page through Instagram Reels / YouTube Shorts. The firmware can't see which
-// app is in front, so it's a toggle: keep holding past SCROLL_TOGGLE_HOLD_MS.
-// In scroll mode a hold is a mouse click (tap at the cursor) instead of the
-// play/pause key - iOS only routes that key to the Now Playing app, so it can't
-// pause a reel.
-// A burst of reports rather than one - a paging view only advances when the flick
-// is big enough, and a single wheel tick may not turn the page.
-const int8_t SCROLL_NEXT_DIR = -1;   // wheel direction that advances to the next video; flip if backwards
-const int8_t SCROLL_STEP = 8;        // wheel units per report
-const int SCROLL_REPORTS = 5;        // reports per skip
+// scroll mode: next/prev scroll reels/shorts instead of skipping songs, hold = tap
+// (iOS only sends play/pause to the music app so it can't pause a reel)
+// toggled by holding past SCROLL_HOLD_MS. sends a burst bc 1 wheel tick doesn't always flip the page
+const int8_t SCROLL_NEXT_DIR = -1;  // flip if backwards
+const int8_t SCROLL_STEP = 8;  // wheel units per report
+const int SCROLL_REPORTS = 5;  // reports per skip
 const unsigned long SCROLL_GAP_MS = 10;
 
-// Wheel events often don't turn the page in a paging view (Reels/Shorts), so by
-// default fake a swipe instead: press, drag the cursor, release, then walk the
-// cursor back so repeated swipes don't drift it off the video. Set false for the
-// plain wheel (e.g. Android, where a drag selects instead of scrolling).
-const bool SCROLL_USE_DRAG = true;
-const int8_t DRAG_NEXT_DIR = -1;          // Y direction of the drag that advances (up the screen); flip if backwards
-const int8_t DRAG_STEP = 25;              // counts per report
-const int DRAG_REPORTS = 10;              // reports per swipe (~250 counts)
+// wheel doesn't always work on reels/shorts so fake a swipe instead: press, drag, release, move cursor back
+// set false for plain wheel (android, drag selects there)
+const bool USE_DRAG = true;
+const int8_t DRAG_NEXT_DIR = -1;  // up the screen, flip if backwards
+const int8_t DRAG_STEP = 25;  // per report
+const int DRAG_REPORTS = 10;  // ~250 total
 const unsigned long DRAG_GAP_MS = 12;
-const unsigned long DRAG_SETTLE_MS = 30;  // between release and walking the cursor back
-const unsigned long SCROLL_TOGGLE_HOLD_MS = 1500;
+const unsigned long DRAG_PAUSE_MS = 30;  // after release, before moving back
+const unsigned long SCROLL_HOLD_MS = 1500;
 const unsigned long CLICK_HOLD_MS = 30;
 bool scrollMode = false;
 
 NimBLEHIDDevice *hid = nullptr;
-NimBLECharacteristic *inputReport = nullptr;
+NimBLECharacteristic *mediaReport = nullptr;
 NimBLECharacteristic *mouseReport = nullptr;
 NimBLEServer *pServer = nullptr;
 volatile bool bleConnected = false;
@@ -140,10 +130,8 @@ volatile uint16_t connHandle = 0;
 bool wasConnected = false;
 char peerAddr[24] = "";
 
-// Apple Media Service: iOS pushes now-playing state to accessories over GATT - it's
-// what Apple Watch uses. Unlike a volume estimate this is a closed loop, since every
-// play/pause/seek re-anchors it, so drift can't accumulate. iOS only; on anything
-// else discovery just fails and the strip stays in gesture-animation mode.
+// apple media service, iphone sends now playing info (same thing apple watch uses)
+// iOS only, other phones just get the gesture anims
 static const char *AMS_SERVICE       = "89D3502B-0F36-433A-8EF4-C502AD55F8DC";
 static const char *AMS_ENTITY_UPDATE = "2F7CABCE-808D-411F-9A0C-BB92BA96C102";
 
@@ -151,165 +139,137 @@ bool amsFound = false;
 int amsTries = 0;
 unsigned long amsNextTry = 0;
 
-float amsElapsed = 0;    // seconds into the track, as of amsAnchor
+float amsElapsed = 0;  // secs into song at amsUpdated
 float amsRate = 1.0;
 float amsDuration = 0;
-int amsState = 0;        // 0 paused, 1 playing, 2 rewinding, 3 fast-forwarding
-unsigned long amsAnchor = 0;
+int amsState = 0;  // 0 paused, 1 playing, 2 rew, 3 ff
+unsigned long amsUpdated = 0;
 
-// Zone boundary in cm. Auto-calibrated: whatever's parked within 1m of the
-// sensor for 5+ seconds becomes the "back wall," and the gesture zone runs
-// from the sensor out to just short of it.
-// Falls back to a fixed 30cm boundary when nothing is sitting in range.
+// zone in cm. anything sitting still within 1m for 5s = back wall, zone ends just before it
+// otherwise 30cm
 const float DETECT_MIN = 2.0;
 const float DEFAULT_ZONE_MAX = 30.0;
-float zoneMax = DEFAULT_ZONE_MAX;  // Zone: DETECT_MIN..zoneMax → all gestures
+float zoneMax = DEFAULT_ZONE_MAX;
 
-// Calibration tuning
-const float CALIBRATION_RANGE = 100.0;          // only consider objects within 1m
-const float CALIBRATION_MIN = 10.0;             // ignore stable reads closer than this - more likely a resting hand than a backdrop
-const unsigned long CALIBRATION_HOLD_MS = 5000; // must sit still this long to lock in
-const float CALIBRATION_TOLERANCE = 3.0;        // cm of wobble still counted as "the same object"
-const unsigned long CALIB_LOSS_MS = 1000;       // debounce before reverting to default
-const float CALIBRATION_MARGIN = 0.2;           // fraction of the backdrop distance kept clear above the zone
+// calibration
+const float CALIB_RANGE = 100.0;  // 1m
+const float CALIB_MIN = 10.0;  // closer is prob a hand
+const unsigned long CALIB_HOLD_MS = 5000;  // how long it has to sit still
+const float CALIB_WOBBLE = 3.0;  // cm, still counts as same object
+const unsigned long CALIB_LOSS_MS = 1000;  // before going back to default
+const float CALIB_MARGIN = 0.2;  // gap between zone and wall, % of wall dist
 
-float calibRefDist = -1;
-unsigned long calibStableSince = 0;
-unsigned long calibNoObjectSince = 0;
-bool isCalibrated = false;
+float wallDist = -1;
+unsigned long stillSince = 0;
+unsigned long nothingSince = 0;
+bool calibrated = false;
 
-// Gesture timing
+// gesture timing
 const unsigned long HOLD_TIME = 300;
-const unsigned long DOUBLE_PASS_WINDOW = 800;
+const unsigned long PASS_WINDOW = 800;
 
-// Time, not sample count: the VL53L0X's blocking read paces the loop, so a fixed
-// number of samples drifts with the sensor's timing budget.
-// Long enough to ride out a dropout mid-wave, short enough that two quick waves are
-// still seen as two passes rather than one continuous hold.
-const unsigned long OUT_OF_RANGE_MS = 100;
+// ms not samples, sensor read speed varies
+// rides out dropouts mid wave but still splits 2 fast waves
+const unsigned long GONE_MS = 100;
 
-// Non-blocking LED flash
+// led flash
 int flashPin = -1;
 unsigned long flashStart = 0;
-const unsigned long FLASH_DURATION = 150;
+const unsigned long FLASH_MS = 150;
 
-bool handInZone = false;
-unsigned long handEntryTime = 0;
+bool handIn = false;
+unsigned long enterTime = 0;
 bool holdFired = false;
-bool playPauseFired = false;   // this dwell's hold was a play/pause - may still become a mode toggle
+bool justPaused = false;  // can still turn into scroll toggle
 
 int passCount = 0;
-unsigned long firstPassExitTime = 0;
+unsigned long passTime = 0;
 
-// Volume mode: entered by a pass followed immediately by a hold - skip, then
-// pause. The distance at that hold becomes a fixed centre point: held farther
-// away than VOLUME_DEADZONE_CM from it, the volume ramps up; held nearer than
-// that, it ramps down; parked within the dead zone, the ramp pauses. It's
-// level-triggered and re-evaluated every loop, so crossing back over centre -
-// or reversing direction - takes effect immediately, no separate gesture
-// needed. Leaving the zone at any point exits volume mode - there's no
-// separate hold-to-exit.
+// volume mode: pass then hold. where the hand stops = center
+// above center ramps up, below ramps down, near center stops. leave zone to exit
 bool volumeMode = false;
-bool volumeActive = false;       // a ramp (timed VOL+/VOL- sends) is currently ticking
-bool volumeUp = false;           // direction of the current ramp
-unsigned long lastVolumeTick = 0;
-const unsigned long VOLUME_INTERVAL = 80; // was 200 - faster ramp
-float zoneEntryDist = 0;         // distance at zone entry; while in volume mode
-                                  // this is the fixed centre ramp direction is
-                                  // measured against (set once, never re-baselined)
-float lastInZoneDist = 0;        // latest distance reading while still in zone
-const float VOLUME_DEADZONE_CM = 2.0; // how far from centre before it starts ramping
+bool ramping = false;
+bool rampUp = false;
+unsigned long lastVolSend = 0;
+const unsigned long VOL_INTERVAL = 80;  // was 200
+float startDist = 0;  // volume mode center
+float lastDist = 0;
+const float VOL_DEADZONE = 2.0;  // cm from center before ramping
 
-// The strip can't show the host's volume - nothing comes back over HID to read, and
-// an open-loop estimate desyncs the moment the user touches the volume themselves.
-// It confirms gestures instead, which needs no host state and so is never wrong.
+// strip shows gestures not volume, no way to read volume back over hid
 enum Anim { ANIM_NONE, ANIM_NEXT, ANIM_PREV, ANIM_PULSE, ANIM_VOL_UP, ANIM_VOL_DN, ANIM_VOL_WAIT, ANIM_MODE };
 Anim anim = ANIM_NONE;
 unsigned long animStart = 0;
-const unsigned long ANIM_STEP = 45;   // ms per LED
+const unsigned long ANIM_STEP = 45;  // ms per led
 const unsigned long PULSE_MS = 320;
-const unsigned long MODE_MS = 500;    // scroll mode toggle: two blinks
-const unsigned long FRAME_MS = 20;    // cap redraws; WS2812B writes are not free
+const unsigned long MODE_MS = 500;  // 2 blinks
+const unsigned long FRAME_MS = 20;  // limit redraws
 unsigned long lastFrame = 0;
 
-// pos 0..1 along the strip, pink at the start → purple at the end. Used for the
-// volume-mode "parked" indicator so it reads distinctly from the blue used
-// everywhere else (track skips, the ramp comet, the progress bar).
-CRGB volWaitColour(float pos) {
+// pink -> purple, for volume mode
+CRGB purple(float pos) {
   int r = map(pos * 100, 0, 100, 255, 148);
   int g = map(pos * 100, 0, 100,  20,   0);
   int b = map(pos * 100, 0, 100, 147, 211);
   return CRGB(r, g, b);
 }
 
-unsigned long outOfRangeSince = 0;
+unsigned long goneSince = 0;
 
-// Debug: periodic Serial dump of raw distance + current zone state.
-const unsigned long DEBUG_PRINT_INTERVAL = 200; // ms between prints - 5/sec is readable, doesn't flood
-unsigned long lastDebugPrint = 0;
+// serial debug print
+const unsigned long PRINT_MS = 200;
+unsigned long lastPrint = 0;
 
-// False if the VL53L0X never came up. Gestures stop working, but Bluetooth keeps
-// running so the board still pairs and looks alive, rather than going dark.
+// false if sensor never came up, bt still runs
 bool sensorReady = false;
 
-float readDistanceCm() {
-  if (!sensorReady) return -1;             // never poke a sensor that isn't there
+float readDist() {
+  if (!sensorReady) return -1;
   VL53L0X_RangingMeasurementData_t measure;
   lox.rangingTest(&measure, false);
-  if (measure.RangeStatus != 0) return -1; // 0 is the only valid status; 1,2,3,5 return garbage
-  return measure.RangeMilliMeter / 10.0;   // mm → cm
+  if (measure.RangeStatus != 0) return -1;  // anything but 0 is garbage
+  return measure.RangeMilliMeter / 10.0;  // mm to cm
 }
 
-// Watches for something parked within 1m of the sensor. If it holds still long
-// enough, that becomes the new outer edge of the gesture zone. A hand gesturing
-// through never holds still for the full 5 seconds - its distance keeps
-// changing, which restarts the clock below - so normal use can't trigger this,
-// only something left sitting in front of the sensor (a monitor stand, a wall,
-// a mug).
-void updateCalibration(float current) {
-  bool objectPresent = (current >= DETECT_MIN && current <= CALIBRATION_RANGE);
+// finds a back wall. a moving hand keeps resetting the timer so only stuff that sits still counts
+void calibrate(float dist) {
+  bool seen = (dist >= DETECT_MIN && dist <= CALIB_RANGE);
 
-  if (!objectPresent) {
-    // Nothing within 1m - debounce briefly (a single dropped sample shouldn't
-    // undo a calibration), then fall back to the fixed default zone.
-    if (calibNoObjectSince == 0) calibNoObjectSince = millis();
-    if (isCalibrated && millis() - calibNoObjectSince >= CALIB_LOSS_MS) {
+  if (!seen) {
+    // nothing in 1m, wait a sec then go back to 30cm
+    if (nothingSince == 0) nothingSince = millis();
+    if (calibrated && millis() - nothingSince >= CALIB_LOSS_MS) {
       zoneMax = DEFAULT_ZONE_MAX;
-      isCalibrated = false;
+      calibrated = false;
       Serial.println("No object within 1m - zone reset to default 30cm");
     }
-    calibRefDist = -1;
-    calibStableSince = 0;
+    wallDist = -1;
+    stillSince = 0;
     return;
   }
-  calibNoObjectSince = 0;
+  nothingSince = 0;
 
-  float diff = current - calibRefDist;
+  float diff = dist - wallDist;
   if (diff < 0) diff = -diff;
 
-  if (calibRefDist < 0 || diff > CALIBRATION_TOLERANCE) {
-    // First sighting, or it moved enough that this isn't the same dwell - restart the clock.
-    calibRefDist = current;
-    calibStableSince = millis();
+  if (wallDist < 0 || diff > CALIB_WOBBLE) {
+    // new or moved, restart timer
+    wallDist = dist;
+    stillSince = millis();
     return;
   }
 
-  calibRefDist = (calibRefDist * 0.9f) + (current * 0.1f); // smooth out sensor jitter
+  wallDist = (wallDist * 0.9f) + (dist * 0.1f);  // smoothing
 
-  if (millis() - calibStableSince >= CALIBRATION_HOLD_MS && calibRefDist >= CALIBRATION_MIN) {
-    // Stop the gesture range short of the backdrop. Parking zoneMax on the object
-    // itself put it right on the inclusive edge of inZone, so sensor jitter around
-    // calibRefDist read as a hand entering and leaving the zone with nothing there -
-    // spurious gestures. The margin scales with distance because so does the noise.
-    // Never less than the wobble we already tolerate as "the same object", or a
-    // close backdrop would sit back inside the zone again.
-    float margin = calibRefDist * CALIBRATION_MARGIN;
-    if (margin < CALIBRATION_TOLERANCE) margin = CALIBRATION_TOLERANCE;
-    zoneMax = calibRefDist - margin;
-    if (!isCalibrated) {
-      isCalibrated = true;
+  if (millis() - stillSince >= CALIB_HOLD_MS && wallDist >= CALIB_MIN) {
+    // end zone short of the wall or sensor noise reads as fake gestures
+    float margin = wallDist * CALIB_MARGIN;
+    if (margin < CALIB_WOBBLE) margin = CALIB_WOBBLE;
+    zoneMax = wallDist - margin;
+    if (!calibrated) {
+      calibrated = true;
       Serial.print("Zones calibrated to object at ");
-      Serial.print(calibRefDist);
+      Serial.print(wallDist);
       Serial.println("cm");
     }
   }
@@ -323,14 +283,14 @@ void flashLed(int pin) {
 }
 
 void handleFlash() {
-  if (flashPin >= 0 && millis() - flashStart >= FLASH_DURATION) {
+  if (flashPin >= 0 && millis() - flashStart >= FLASH_MS) {
     digitalWrite(flashPin, LOW);
     flashPin = -1;
   }
 }
 
-// pos 0..1 along the strip. SPARC blue: light blue at the start → dark blue at the end.
-CRGB barColour(float pos) {
+// light blue -> dark blue
+CRGB blue(float pos) {
   int r = map(pos * 100, 0, 100, 120,   0);
   int g = map(pos * 100, 0, 100, 200,   0);
   int b = map(pos * 100, 0, 100, 255, 120);
@@ -342,12 +302,12 @@ void stripOff() {
   FastLED.show();
 }
 
-// AMS only pushes on change, so interpolate between updates for a smooth bar.
-void renderProgress() {
-  if (amsDuration < 1.0) return; // no track loaded yet
+// ams only updates on change so estimate in between
+void drawProgress() {
+  if (amsDuration < 1.0) return;  // no song yet
 
   float pos = amsElapsed;
-  if (amsState == 1) pos += (millis() - amsAnchor) / 1000.0f * amsRate;
+  if (amsState == 1) pos += (millis() - amsUpdated) / 1000.0f * amsRate;
   float frac = constrain(pos / amsDuration, 0.0f, 1.0f);
 
   float lit = frac * NUMPIXELS;
@@ -355,9 +315,9 @@ void renderProgress() {
   uint8_t partial = (uint8_t)((lit - full) * 255);
 
   for (int i = 0; i < NUMPIXELS; i++) {
-    leds[i] = barColour((float)i / (NUMPIXELS - 1));
+    leds[i] = blue((float)i / (NUMPIXELS - 1));
     if (i > full)       leds[i] = CRGB::Black;
-    else if (i == full) leds[i].nscale8(partial); // part-lit head keeps 8 pixels smooth
+    else if (i == full) leds[i].nscale8(partial);  // dim last led so it's smoother
   }
   FastLED.show();
 }
@@ -367,33 +327,29 @@ void startAnim(Anim a) {
   animStart = millis();
 }
 
-// Non-blocking: called every loop, draws one frame and clears itself when done.
-void renderAnim() {
+// one frame per call, turns itself off when done
+void drawAnim() {
   if (anim == ANIM_NONE) return;
   unsigned long t = millis() - animStart;
 
   if (anim == ANIM_VOL_WAIT) {
-    // Odd and even pixels breathe against each other, one full swap per
-    // second - even brightens while odd dims, then reverses. sin() gives a
-    // smooth crossfade instead of a hard on/off flicker; the two levels are
-    // exact opposites (phase-shifted by PI) so total brightness stays roughly
-    // constant as it swaps.
-    const unsigned long VOL_WAIT_PERIOD_MS = 1000;
-    float phase = (t % VOL_WAIT_PERIOD_MS) / (float)VOL_WAIT_PERIOD_MS; // 0..1
-    float evenLevel = (sin(2 * PI * phase) + 1.0f) / 2.0f;              // 0..1
-    float oddLevel  = 1.0f - evenLevel;
+    // odd/even leds fade back and forth, 1 swap per sec
+    const unsigned long BREATHE_MS = 1000;
+    float phase = (t % BREATHE_MS) / (float)BREATHE_MS;
+    float even = (sin(2 * PI * phase) + 1.0f) / 2.0f;
+    float odd  = 1.0f - even;
 
     for (int i = 0; i < NUMPIXELS; i++) {
-      leds[i] = volWaitColour((float)i / (NUMPIXELS - 1));
-      float level = (i % 2 == 0) ? evenLevel : oddLevel;
+      leds[i] = purple((float)i / (NUMPIXELS - 1));
+      float level = (i % 2 == 0) ? even : odd;
       leds[i].nscale8((uint8_t)(level * 255));
     }
     FastLED.show();
-    return; // still non-expiring - just cycles until volumeMode/volumeActive changes
+    return;  // loops until volume mode changes
   }
 
   if (anim == ANIM_MODE) {
-    // Scroll mode toggled: two blinks, green = on, orange = off.
+    // green = scroll on, orange = off
     if (t >= MODE_MS) { anim = ANIM_NONE; stripOff(); return; }
     bool lit = ((t / (MODE_MS / 4)) % 2) == 0;
     CRGB c = CRGB::Black;
@@ -407,7 +363,7 @@ void renderAnim() {
     if (t >= PULSE_MS) { anim = ANIM_NONE; stripOff(); return; }
     uint8_t fade = 255 - (t * 255 / PULSE_MS);
     for (int i = 0; i < NUMPIXELS; i++) {
-      leds[i] = barColour((float)i / (NUMPIXELS - 1));
+      leds[i] = blue((float)i / (NUMPIXELS - 1));
       leds[i].nscale8(fade);
     }
     FastLED.show();
@@ -423,9 +379,9 @@ void renderAnim() {
 
   for (int i = 0; i < NUMPIXELS; i++) {
     int behind = (anim == ANIM_PREV || anim == ANIM_VOL_DN) ? i - head : head - i;
-    if (behind >= 0 && behind < 3) {          // lit head plus a short tail
-      leds[i] = looping ? volWaitColour((float)i / (NUMPIXELS - 1))
-                         : barColour((float)i / (NUMPIXELS - 1));
+    if (behind >= 0 && behind < 3) {  // head + tail
+      leds[i] = looping ? purple((float)i / (NUMPIXELS - 1))
+                         : blue((float)i / (NUMPIXELS - 1));
       leds[i].nscale8(255 >> (behind * 2));
     } else {
       leds[i] = CRGB::Black;
@@ -434,24 +390,23 @@ void renderAnim() {
   FastLED.show();
 }
 
-// Press and release. Leaving a bit set reads as a stuck key - for volume the
-// host would auto-repeat forever.
-void sendMediaKey(uint8_t mask, const char *label) {
-  if (!bleConnected || inputReport == nullptr) return;
+// press + release, otherwise it's a stuck key and volume repeats forever
+void sendKey(uint8_t mask, const char *label) {
+  if (!bleConnected || mediaReport == nullptr) return;
 
   uint8_t v = mask;
-  inputReport->setValue(&v, 1);
-  inputReport->notify();
+  mediaReport->setValue(&v, 1);
+  mediaReport->notify();
   delay(KEY_HOLD_MS);
   v = 0;
-  inputReport->setValue(&v, 1);
-  inputReport->notify();
+  mediaReport->setValue(&v, 1);
+  mediaReport->notify();
 
   Serial.print("SENT: ");
   Serial.println(label);
 }
 
-// Mouse report is [buttons][x][y][wheel] - the report ID lives on the characteristic.
+// mouse report: [buttons][x][y][wheel]
 void sendScroll(int8_t dir, const char *label) {
   if (!bleConnected || mouseReport == nullptr) return;
 
@@ -476,15 +431,15 @@ void sendDrag(int8_t dir, const char *label) {
   if (!bleConnected || mouseReport == nullptr) return;
 
   int8_t dy = dir * DRAG_STEP;
-  mouseSend(1, 0);                          // press before moving
+  mouseSend(1, 0);  // press
   delay(DRAG_GAP_MS);
   for (int i = 0; i < DRAG_REPORTS; i++) {
     mouseSend(1, dy);
     delay(DRAG_GAP_MS);
   }
-  mouseSend(0, 0);                          // release
-  delay(DRAG_SETTLE_MS);
-  for (int i = 0; i < DRAG_REPORTS; i++) {  // cursor back to where it started
+  mouseSend(0, 0);  // release
+  delay(DRAG_PAUSE_MS);
+  for (int i = 0; i < DRAG_REPORTS; i++) {  // move cursor back
     mouseSend(0, -dy);
     delay(DRAG_GAP_MS);
   }
@@ -493,24 +448,22 @@ void sendDrag(int8_t dir, const char *label) {
   Serial.println(label);
 }
 
-// Skip / previous: media key normally, swipe (or wheel burst) in scroll mode. Same
-// animation either way, so the strip still confirms the gesture.
+// media key normally, swipe/scroll in scroll mode
 void doNext() {
-  if (!scrollMode) sendMediaKey(KEY_NEXT, "NEXT");
-  else if (SCROLL_USE_DRAG) sendDrag(DRAG_NEXT_DIR, "SWIPE NEXT");
+  if (!scrollMode) sendKey(KEY_NEXT, "NEXT");
+  else if (USE_DRAG) sendDrag(DRAG_NEXT_DIR, "SWIPE NEXT");
   else sendScroll(SCROLL_NEXT_DIR, "SCROLL NEXT");
   startAnim(ANIM_NEXT);
 }
 
 void doPrev() {
-  if (!scrollMode) sendMediaKey(KEY_PREV, "PREV");
-  else if (SCROLL_USE_DRAG) sendDrag(-DRAG_NEXT_DIR, "SWIPE PREV");
+  if (!scrollMode) sendKey(KEY_PREV, "PREV");
+  else if (USE_DRAG) sendDrag(-DRAG_NEXT_DIR, "SWIPE PREV");
   else sendScroll(-SCROLL_NEXT_DIR, "SCROLL PREV");
   startAnim(ANIM_PREV);
 }
 
-// Left click = a tap wherever the cursor sits. X/Y are never sent, so the cursor
-// stays where the host first put it (usually mid-screen, over the video).
+// left click = tap wherever the cursor is (usually middle of screen)
 void sendClick(const char *label) {
   if (!bleConnected || mouseReport == nullptr) return;
 
@@ -526,14 +479,14 @@ void sendClick(const char *label) {
   Serial.println(label);
 }
 
-// Play/pause key normally, tap in scroll mode.
+// tap in scroll mode
 void doPlayPause() {
   if (scrollMode) sendClick("CLICK");
-  else sendMediaKey(KEY_PLAY_PAUSE, "PLAY/PAUSE");
+  else sendKey(KEY_PLAY_PAUSE, "PLAY/PAUSE");
 }
 
-// Notification payload: [EntityID][AttributeID][flags][value as UTF-8].
-void amsNotify(NimBLERemoteCharacteristic *chr, uint8_t *data, size_t len, bool isNotify) {
+// data: [entity][attribute][flags][value]
+void onAms(NimBLERemoteCharacteristic *chr, uint8_t *data, size_t len, bool isNotify) {
   if (len < 3) return;
 
   char buf[48];
@@ -542,8 +495,8 @@ void amsNotify(NimBLERemoteCharacteristic *chr, uint8_t *data, size_t len, bool 
   memcpy(buf, data + 3, n);
   buf[n] = '\0';
 
-  if (data[0] == 0 && data[1] == 1) {        // Player / PlaybackInfo
-    // "state,rate,elapsed" - any field may arrive empty, so keep the last known value.
+  if (data[0] == 0 && data[1] == 1) {  // player info
+    // "state,rate,elapsed", fields can be empty so keep old value
     char *f[3] = {buf, nullptr, nullptr};
     int nf = 1;
     for (char *c = buf; *c && nf < 3; c++) {
@@ -552,14 +505,13 @@ void amsNotify(NimBLERemoteCharacteristic *chr, uint8_t *data, size_t len, bool 
     if (f[0] && *f[0]) amsState   = atoi(f[0]);
     if (f[1] && *f[1]) amsRate    = atof(f[1]);
     if (f[2] && *f[2]) amsElapsed = atof(f[2]);
-    amsAnchor = millis();
-  } else if (data[0] == 2 && data[1] == 3) { // Track / Duration
+    amsUpdated = millis();
+  } else if (data[0] == 2 && data[1] == 3) {  // song length
     amsDuration = atof(buf);
   }
 }
 
-// We're the peripheral, but GATT is symmetric - NimBLEServer::getClient() hands us a
-// client for the inbound connection so we can read services on the phone.
+// we're the peripheral but can still read the phone's services through getClient()
 void setupAMS() {
   NimBLEClient *client = pServer->getClient(connHandle);
   if (!client) return;
@@ -571,13 +523,13 @@ void setupAMS() {
   }
 
   NimBLERemoteCharacteristic *eu = svc->getCharacteristic(AMS_ENTITY_UPDATE);
-  if (!eu || !eu->subscribe(true, amsNotify)) {
+  if (!eu || !eu->subscribe(true, onAms)) {
     Serial.println("AMS entity update subscribe failed");
     return;
   }
 
-  const uint8_t wantPlayer[] = {0, 1}; // Player -> PlaybackInfo (state, rate, elapsed)
-  const uint8_t wantTrack[]  = {2, 3}; // Track  -> Duration
+  const uint8_t wantPlayer[] = {0, 1};  // state, rate, elapsed
+  const uint8_t wantTrack[]  = {2, 3};  // length
   eu->writeValue(wantPlayer, sizeof(wantPlayer), true);
   eu->writeValue(wantTrack, sizeof(wantTrack), true);
 
@@ -585,12 +537,10 @@ void setupAMS() {
   Serial.println("AMS connected - progress bar active");
 }
 
-// Only flags state - the LED teardown happens in loop() so FastLED is never
-// driven from the BLE task.
-class ServerCallbacks : public NimBLEServerCallbacks {
+// just sets flags, leds get turned off in loop() not the bt task
+class Callbacks : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer *server, NimBLEConnInfo &info) override {
-    // Identity address, not getAddress(): Apple devices rotate their over-the-air
-    // address every few minutes, so that one makes a returning host look brand new.
+    // id address bc apple devices change their normal one every few mins
     strncpy(peerAddr, info.getIdAddress().toString().c_str(), sizeof(peerAddr) - 1);
     peerAddr[sizeof(peerAddr) - 1] = '\0';
     connHandle = info.getConnHandle();
@@ -602,96 +552,89 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     amsFound = false;
     amsTries = 0;
     amsDuration = 0;
-    NimBLEDevice::startAdvertising(); // or it never comes back
+    NimBLEDevice::startAdvertising();  // doesn't come back without this
   }
-  // iOS won't expose AMS until the link is encrypted, so don't probe before bonding.
+  // iOS hides ams until encrypted
   void onAuthenticationComplete(NimBLEConnInfo &info) override {
     authDone = true;
     amsNextTry = 0;
   }
 };
 
-void resetGestureState() {
+void resetGestures() {
   passCount = 0;
-  volumeActive = false;
+  ramping = false;
   volumeMode = false;
 }
 
-// Adjust to match your actual divider resistors (e.g. two 100k = 2.0x).
-// This scales the ADC pin voltage back up to the true battery voltage.
-const float BATTERY_DIVIDER_RATIO = 2.0;
+// divider ratio, 2 100k resistors = 2.0
+const float DIVIDER = 2.0;
 
-// Battery drains slowly - no need to hammer the ADC or spam BLE notifies.
-const unsigned long BATTERY_CHECK_INTERVAL = 60000; // 1 minute
-unsigned long lastBatteryCheck = 0;
-uint8_t lastBatteryPercent = 100;
+const unsigned long BATT_CHECK_MS = 60000;  // 1 min
+unsigned long lastBattCheck = 0;
+uint8_t battPct = 100;
 
-// A single-cell LiPo's voltage sags non-linearly as it discharges - a straight
-// mV-to-percent line overstates charge near empty and understates it near full.
-// This is a commonly used at-rest discharge curve, interpolated between points.
-struct BatteryPoint { float voltage; uint8_t percent; };
-const BatteryPoint BATTERY_CURVE[] = {
+// lipo voltage isn't linear so use a curve
+struct BattPt { float voltage; uint8_t percent; };
+const BattPt battCurve[] = {
   {4.20, 100}, {4.15, 95}, {4.11, 90}, {4.08, 85}, {4.02, 80},
   {3.98, 75},  {3.95, 70}, {3.91, 65}, {3.87, 60}, {3.85, 55},
   {3.84, 50},  {3.82, 45}, {3.80, 40}, {3.79, 35}, {3.77, 30},
   {3.75, 25},  {3.73, 20}, {3.71, 15}, {3.69, 10}, {3.61, 5},
   {3.27, 0}
 };
-const int BATTERY_CURVE_LEN = sizeof(BATTERY_CURVE) / sizeof(BATTERY_CURVE[0]);
+const int CURVE_LEN = sizeof(battCurve) / sizeof(battCurve[0]);
 
-uint8_t voltageToPercent(float v) {
-  if (v >= BATTERY_CURVE[0].voltage) return 100;
-  if (v <= BATTERY_CURVE[BATTERY_CURVE_LEN - 1].voltage) return 0;
-  for (int i = 0; i < BATTERY_CURVE_LEN - 1; i++) {
-    if (v <= BATTERY_CURVE[i].voltage && v >= BATTERY_CURVE[i + 1].voltage) {
-      float span = BATTERY_CURVE[i].voltage - BATTERY_CURVE[i + 1].voltage;
-      float frac = (v - BATTERY_CURVE[i + 1].voltage) / span;
-      return BATTERY_CURVE[i + 1].percent +
-             (uint8_t)(frac * (BATTERY_CURVE[i].percent - BATTERY_CURVE[i + 1].percent));
+uint8_t voltsToPct(float v) {
+  if (v >= battCurve[0].voltage) return 100;
+  if (v <= battCurve[CURVE_LEN - 1].voltage) return 0;
+  for (int i = 0; i < CURVE_LEN - 1; i++) {
+    if (v <= battCurve[i].voltage && v >= battCurve[i + 1].voltage) {
+      float span = battCurve[i].voltage - battCurve[i + 1].voltage;
+      float frac = (v - battCurve[i + 1].voltage) / span;
+      return battCurve[i + 1].percent +
+             (uint8_t)(frac * (battCurve[i].percent - battCurve[i + 1].percent));
     }
   }
   return 0;
 }
 
-// analogReadMilliVolts() applies the ESP32's factory ADC calibration, which is
-// far more accurate than converting a raw analogRead() count by hand.
-// Averaged over a few samples to smooth out ADC jitter.
-uint8_t readBatteryPercent() {
+// analogReadMilliVolts is calibrated, avg of 8 reads
+uint8_t readBattery() {
   const int SAMPLES = 8;
   uint32_t total = 0;
-  for (int i = 0; i < SAMPLES; i++) total += analogReadMilliVolts(BATTERY_PIN);
-  float pinVoltage = (total / (float)SAMPLES) / 1000.0f;
-  float batteryVoltage = pinVoltage * BATTERY_DIVIDER_RATIO;
-  return voltageToPercent(batteryVoltage);
+  for (int i = 0; i < SAMPLES; i++) total += analogReadMilliVolts(BATT_PIN);
+  float pinV = (total / (float)SAMPLES) / 1000.0f;
+  float battV = pinV * DIVIDER;
+  return voltsToPct(battV);
 }
 
 void setup() {
-  // Serial first: with Serial.begin() after lox.begin(), a sensor that doesn't
-  // answer left the board dark with no clue why.
+  // serial first so we can see if the sensor fails
   Serial.begin(9600);
   Serial.println("SPARC booting (BLE HID)");
 
   NimBLEDevice::init("SPARC");
-  NimBLEDevice::setSecurityAuth(true, false, true); // bonding, no MITM, secure connections
+  NimBLEDevice::setSecurityAuth(true, false, true);  // bonding, no mitm, secure conn
   NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
 
   pServer = NimBLEDevice::createServer();
   NimBLEServer *server = pServer;
-  server->setCallbacks(new ServerCallbacks());
+  server->setCallbacks(new Callbacks());
 
   hid = new NimBLEHIDDevice(server);
-  inputReport = hid->getInputReport(REPORT_ID);
-  mouseReport = hid->getInputReport(MOUSE_REPORT_ID);
+  mediaReport = hid->getInputReport(MEDIA_ID);
+  mouseReport = hid->getInputReport(MOUSE_ID);
   hid->setManufacturer("SPARC");
   hid->setPnp(0x02, 0x303A, 0x0001, 0x0100);
   hid->setHidInfo(0x00, 0x01);
   hid->setReportMap(reportMap, sizeof(reportMap));
-  lastBatteryPercent = readBatteryPercent();
-  hid->setBatteryLevel(lastBatteryPercent);
-  Serial.printf("Battery: %d%%\n", lastBatteryPercent);
+  battPct = readBattery();
+  hid->setBatteryLevel(battPct);
+  Serial.printf("Battery: %d%%\n", battPct);
   server->start();
 
-  // GENERIC_HID, not HID_KEYBOARD - see the report map note above.
+  // GENERIC_HID not keyboard (see report map)
   NimBLEAdvertising *adv = NimBLEDevice::getAdvertising();
   adv->setAppearance(GENERIC_HID);
   adv->addServiceUUID(hid->getHidService()->getUUID());
@@ -706,22 +649,14 @@ void setup() {
   FastLED.show();
 
 
-  // On a cold power-up the VL53L0X shares the ESP32's rail and is still booting
-  // when we get here, so an immediate begin() finds nothing. Wait, retry, and
-  // carry on either way so a dead sensor can't take Bluetooth down with it.
+  // sensor is still booting on cold power up, retry a few times. bt starts either way
   delay(200);
   for (int i = 0; i < 5 && !sensorReady; i++) {
     sensorReady = lox.begin();
     if (!sensorReady) delay(200);
   }
-  // Gestures used to only need 2-30cm, so a short timing budget traded range for
-  // speed. Calibration now needs to see out to 1m, and skin/clothing reflect IR
-  // far worse than a flat wall - the old high-speed config was losing signal
-  // (and returning invalid RangeStatus) well before that. Long-range mode lowers
-  // the signal-rate threshold to buy back distance.
-  // The budget is still pinned back down afterwards (configSensor sets its own):
-  // long-range's default is slow enough that a fast wave lands in the gaps between
-  // samples again, which is the bug the 20ms budget was here to fix.
+  // long range mode so calibration can see 1m
+  // then set budget back to 20ms, otherwise fast waves get missed
   if (sensorReady) {
     lox.configSensor(Adafruit_VL53L0X::VL53L0X_SENSE_LONG_RANGE);
     lox.setMeasurementTimingBudgetMicroSeconds(20000);
@@ -747,39 +682,39 @@ void loop() {
     anim = ANIM_NONE;
     stripOff();
     flashPin = -1;
-    resetGestureState();
+    resetGestures();
     scrollMode = false;
-    handInZone = false;
-    outOfRangeSince = 0;
+    handIn = false;
+    goneSince = 0;
     zoneMax = DEFAULT_ZONE_MAX;
-    calibRefDist = -1;
-    calibStableSince = 0;
-    calibNoObjectSince = 0;
-    isCalibrated = false;
+    wallDist = -1;
+    stillSince = 0;
+    nothingSince = 0;
+    calibrated = false;
     wasConnected = false;
     Serial.println("BLE disconnected");
   }
 
-  float current = readDistanceCm();
-  updateCalibration(current);
+  float dist = readDist();
+  calibrate(dist);
 
-  if (millis() - lastDebugPrint >= DEBUG_PRINT_INTERVAL) {
-    lastDebugPrint = millis();
+  if (millis() - lastPrint >= PRINT_MS) {
+    lastPrint = millis();
     Serial.print("dist=");
-    if (current < 0) Serial.print("--");
-    else Serial.print(current);
+    if (dist < 0) Serial.print("--");
+    else Serial.print(dist);
     Serial.print("cm  zone=0-");
     Serial.print(zoneMax);
-    Serial.print(isCalibrated ? "  [calibrated]" : "  [default]");
+    Serial.print(calibrated ? "  [calibrated]" : "  [default]");
     Serial.print(bleConnected ? "" : "  (not connected)");
     Serial.println();
   }
 
-  if (millis() - lastBatteryCheck >= BATTERY_CHECK_INTERVAL) {
-    lastBatteryCheck = millis();
-    uint8_t pct = readBatteryPercent();
-    if (pct != lastBatteryPercent) {
-      lastBatteryPercent = pct;
+  if (millis() - lastBattCheck >= BATT_CHECK_MS) {
+    lastBattCheck = millis();
+    uint8_t pct = readBattery();
+    if (pct != battPct) {
+      battPct = pct;
       hid->setBatteryLevel(pct);
       Serial.printf("Battery: %d%%\n", pct);
     }
@@ -787,27 +722,24 @@ void loop() {
 
   if (!bleConnected) return;
 
-  if (volumeActive && millis() - lastVolumeTick >= VOLUME_INTERVAL) {
-    lastVolumeTick = millis();
-    sendMediaKey(volumeUp ? KEY_VOL_UP : KEY_VOL_DOWN, volumeUp ? "VOL+" : "VOL-");
+  if (ramping && millis() - lastVolSend >= VOL_INTERVAL) {
+    lastVolSend = millis();
+    sendKey(rampUp ? KEY_VOL_UP : KEY_VOL_DOWN, rampUp ? "VOL+" : "VOL-");
   }
 
-  // Keep the volume indicator in sync with volumeMode/volumeActive, independent
-  // of the gesture state machine below (which only fires startAnim() on the
-  // transitions it cares about). Purple while parked and not ramping, comet
-  // while ramping, off once volume mode is exited entirely.
+  // volume leds: purple when idle, comet when ramping, off after exit
   if (volumeMode) {
-    if (!volumeActive && anim != ANIM_VOL_WAIT) startAnim(ANIM_VOL_WAIT);
+    if (!ramping && anim != ANIM_VOL_WAIT) startAnim(ANIM_VOL_WAIT);
   } else if (anim == ANIM_VOL_UP || anim == ANIM_VOL_DN || anim == ANIM_VOL_WAIT) {
     anim = ANIM_NONE;
     stripOff();
   }
 
-  // A gesture animation always wins for its ~360ms; the bar resumes underneath.
+  // gesture anim goes over the progress bar
   if (millis() - lastFrame >= FRAME_MS) {
     lastFrame = millis();
-    if (anim != ANIM_NONE) renderAnim();
-    else if (amsFound)     renderProgress();
+    if (anim != ANIM_NONE) drawAnim();
+    else if (amsFound)     drawProgress();
   }
 
   if (authDone && !amsFound && amsTries < 5 && millis() >= amsNextTry) {
@@ -818,104 +750,89 @@ void loop() {
 
   handleFlash();
 
-  bool inZone = (current >= DETECT_MIN && current <= zoneMax);
+  bool inZone = (dist >= DETECT_MIN && dist <= zoneMax);
 
-  if (inZone) outOfRangeSince = 0;
-  else if (outOfRangeSince == 0) outOfRangeSince = millis();
-  bool handConfirmedGone = (!inZone && outOfRangeSince != 0 &&
-                            millis() - outOfRangeSince >= OUT_OF_RANGE_MS);
+  if (inZone) goneSince = 0;
+  else if (goneSince == 0) goneSince = millis();
+  bool handGone = (!inZone && goneSince != 0 &&
+                            millis() - goneSince >= GONE_MS);
 
-  if (inZone && !handInZone) {
-    handInZone = true;
-    handEntryTime = millis();
+  if (inZone && !handIn) {
+    handIn = true;
+    enterTime = millis();
     holdFired = false;
-    playPauseFired = false;
-    zoneEntryDist = current;
-    lastInZoneDist = current;
+    justPaused = false;
+    startDist = dist;
+    lastDist = dist;
   }
 
-  else if (handConfirmedGone && handInZone) {
-    handInZone = false;
-    outOfRangeSince = 0;
+  else if (handGone && handIn) {
+    handIn = false;
+    goneSince = 0;
 
     if (volumeMode) {
-      // Leaving the zone always exits volume mode - swipe or no swipe, ramp
-      // running or not. This is the only way out now; there's no hold-to-exit.
+      // leaving the zone is the only way out of volume mode
       volumeMode = false;
-      volumeActive = false;
+      ramping = false;
     } else if (!holdFired) {
-      // A dwell that reached HOLD_TIME was a plain play/pause hold, not a
-      // pass - only handle it here if the hand left before that.
+      // only counts as a pass if it left before HOLD_TIME
       if (passCount == 0) {
         passCount = 1;
-        firstPassExitTime = millis();
-      } else if (passCount == 1 && millis() - firstPassExitTime <= DOUBLE_PASS_WINDOW) {
+        passTime = millis();
+      } else if (passCount == 1 && millis() - passTime <= PASS_WINDOW) {
         doPrev();
         passCount = 0;
       } else {
         passCount = 1;
-        firstPassExitTime = millis();
+        passTime = millis();
       }
     }
   }
 
-  else if (inZone && handInZone) {
-    lastInZoneDist = current;
+  else if (inZone && handIn) {
+    lastDist = dist;
 
-    // In volume mode, ramping is level-triggered off the fixed entry point,
-    // not a one-off gesture: above centre by VOLUME_DEADZONE_CM it ramps up,
-    // below it ramps down, and inside the dead zone it pauses - re-checked
-    // every loop for as long as the hand is held there. startAnim() only
-    // fires on a transition (ramp starting or reversing), not every loop,
-    // since the animations are looping ones and restarting them each frame
-    // would freeze them at frame zero.
+    // checked every loop. only restart the anim when direction changes or it freezes
     if (volumeMode) {
-      float delta = lastInZoneDist - zoneEntryDist;
-      bool up   = delta >= VOLUME_DEADZONE_CM;
-      bool down = delta <= -VOLUME_DEADZONE_CM;
+      float delta = lastDist - startDist;
+      bool up   = delta >= VOL_DEADZONE;
+      bool down = delta <= -VOL_DEADZONE;
 
       if (up || down) {
-        bool directionChanged = !volumeActive || (volumeUp != up);
-        volumeUp = up;
-        volumeActive = true;
-        if (directionChanged) {
-          lastVolumeTick = 0;
-          startAnim(volumeUp ? ANIM_VOL_UP : ANIM_VOL_DN);
+        bool flipped = !ramping || (rampUp != up);
+        rampUp = up;
+        ramping = true;
+        if (flipped) {
+          lastVolSend = 0;
+          startAnim(rampUp ? ANIM_VOL_UP : ANIM_VOL_DN);
         }
       } else {
-        volumeActive = false;
+        ramping = false;
       }
     }
 
-    if (!holdFired && millis() - handEntryTime >= HOLD_TIME) {
+    if (!holdFired && millis() - enterTime >= HOLD_TIME) {
       holdFired = true;
-      // A pass right before this hold is the "skip, then pause" combo that
-      // enters volume mode. A hold with nothing preceding it is a plain
-      // play/pause instead. (volumeMode is always false by the time a fresh
-      // hold can fire here - leaving the zone already cleared it - so there's
-      // no "hold while in volume mode" case left to handle.)
-      bool comboPending = (passCount == 1 &&
-                            millis() - firstPassExitTime <= DOUBLE_PASS_WINDOW);
-      resetGestureState();
-      if (comboPending) {
+      // pass right before = volume mode, otherwise play/pause
+      bool passThenHold = (passCount == 1 &&
+                            millis() - passTime <= PASS_WINDOW);
+      resetGestures();
+      if (passThenHold) {
         volumeMode = true;
-        // Fresh baseline right as the mode starts, so the swipe check above
-        // measures movement from here, not from wherever the hand happened
-        // to be when it entered the zone for this dwell.
-        zoneEntryDist = current;
-        lastInZoneDist = current;
+        // center = where the hand is now
+        startDist = dist;
+        lastDist = dist;
       } else {
         doPlayPause();
         startAnim(ANIM_PULSE);
         //flashLed(ledPause);
-        playPauseFired = true;
+        justPaused = true;
       }
     }
 
-    // Still holding well after the play/pause fired: that was the start of a mode
-    // toggle, not a pause. Undo it (in the mode it fired in) and flip scroll mode.
-    if (playPauseFired && millis() - handEntryTime >= SCROLL_TOGGLE_HOLD_MS) {
-      playPauseFired = false;
+    // still holding = scroll toggle, undo the pause
+    if (justPaused && millis() - enterTime >= SCROLL_HOLD_MS) {
+      justPaused = false;
       doPlayPause();
       scrollMode = !scrollMode;
       startAnim(ANIM_MODE);
@@ -923,7 +840,7 @@ void loop() {
     }
   }
 
-  if (!handInZone && passCount == 1 && millis() - firstPassExitTime > DOUBLE_PASS_WINDOW) {
+  if (!handIn && passCount == 1 && millis() - passTime > PASS_WINDOW) {
     doNext();
     passCount = 0;
   }
