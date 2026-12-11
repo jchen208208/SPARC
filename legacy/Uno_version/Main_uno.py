@@ -18,7 +18,7 @@ if getattr(sys, 'frozen', False):
 else:
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# .env lives in the repo root, one level above this Uno_version/ folder
+# .env lives in legacy/, one level above this Uno_version/ folder
 load_dotenv(os.path.join(BASE_DIR, os.pardir, '.env'))
 
 BAUD_RATE = 9600
